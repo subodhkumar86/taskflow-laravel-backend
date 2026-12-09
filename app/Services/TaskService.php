@@ -17,7 +17,7 @@ class TaskService
 
     public function listAllTasks(array $filters = []): Collection
     {
-        $this->overdueService->syncOverdueTasks();
+        $this->overdueService->syncOverdueIfStale();
 
         $query = Task::query()
             ->with(['project', 'assignee', 'creator', 'closer']);
@@ -46,7 +46,7 @@ class TaskService
 
     public function listUserTasks(User $user, array $filters = []): Collection
     {
-        $this->overdueService->syncOverdueTasks();
+        $this->overdueService->syncOverdueIfStale();
 
         $query = Task::query()
             ->with(['project', 'assignee', 'creator', 'closer'])
@@ -72,7 +72,7 @@ class TaskService
 
     public function getTask(Task $task, User $user): Task
     {
-        $this->overdueService->syncOverdueTasks();
+        $this->overdueService->syncOverdueIfStale();
         $task->refresh();
 
         if (! $user->isAdmin() && (int) $task->assigned_to !== (int) $user->id) {

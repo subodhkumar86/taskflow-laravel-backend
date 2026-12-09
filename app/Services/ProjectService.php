@@ -16,7 +16,7 @@ class ProjectService
 
     public function listProjects(User $user): Collection
     {
-        $this->overdueService->syncOverdueTasks();
+        $this->overdueService->syncOverdueIfStale();
 
         $taskScope = fn ($q) => $user->isAdmin() ? $q : $q->where('assigned_to', $user->id);
 
@@ -38,7 +38,7 @@ class ProjectService
 
     public function getProjectWithTasks(Project $project, User $user): Project
     {
-        $this->overdueService->syncOverdueTasks();
+        $this->overdueService->syncOverdueIfStale();
 
         if (! $user->isAdmin()) {
             $hasAssigned = $project->tasks()->where('assigned_to', $user->id)->exists();

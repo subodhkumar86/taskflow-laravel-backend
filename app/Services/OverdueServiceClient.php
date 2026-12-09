@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -28,11 +29,33 @@ class OverdueServiceClient
     }
 
     /**
+     * Run overdue sync at most once per TTL window during read endpoints
+     * to avoid redundant cross-service HTTP round-trips on every page load.
+     */
+    public function syncOverdueIfStale(int $ttlSeconds = 60): array
+    {
+        if (app()->environment('testing')) {
+            return $this->syncOverdueTasks();
+        }
+
+        if (Cache::has('taskflow_overdue_synced')) {
+            return ['updated_count' => 0, 'source' => 'cached'];
+        }
+
+        $result = $this->syncOverdueTasks();
+        Cache::put('taskflow_overdue_synced', true, $ttlSeconds);
+
+        return $result;
+    }
+
+    /**
      * Trigger Django overdue detection to mark past-due non-DONE tasks as OVERDUE.
      * Falls back to local database sync if Django service is unavailable.
      */
     public function syncOverdueTasks(): array
     {
+        $result = null;
+
         if ($this->isConfigured()) {
             try {
                 $response = Http::timeout($this->timeout)
@@ -40,13 +63,13 @@ class OverdueServiceClient
                     ->post("{$this->baseUrl}/api/overdue/sync/");
 
                 if ($response->successful()) {
-                    return $response->json('data', ['updated_count' => 0, 'source' => 'django']);
+                    $result = $response->json('data', ['updated_count' => 0, 'source' => 'django']);
+                } else {
+                    Log::warning('Django overdue sync returned non-2xx status.', [
+                        'status' => $response->status(),
+                        'body' => $response->body(),
+                    ]);
                 }
-
-                Log::warning('Django overdue sync returned non-2xx status.', [
-                    'status' => $response->status(),
-                    'body' => $response->body(),
-                ]);
             } catch (ConnectionException $e) {
                 Log::warning('Django overdue service unreachable during sync; falling back to local sync.', [
                     'error' => $e->getMessage(),
@@ -54,7 +77,10 @@ class OverdueServiceClient
             }
         }
 
-        return $this->syncOverdueLocally();
+        $result ??= $this->syncOverdueLocally();
+        Cache::put('taskflow_overdue_synced', true, 60);
+
+        return $result;
     }
 
     /**
