@@ -56,7 +56,7 @@ class ProjectService
                     $query->where('assigned_to', $user->id);
                 }
 
-                $query->with(['assignee', 'creator', 'closer'])
+                $query->with(['assignee:id,name,email,role', 'closer:id,name,email,role'])
                     ->orderByRaw("CASE status WHEN 'OVERDUE' THEN 1 WHEN 'IN_PROGRESS' THEN 2 WHEN 'TODO' THEN 3 WHEN 'DONE' THEN 4 WHEN 'CLOSED' THEN 5 ELSE 6 END")
                     ->orderBy('due_date');
             },

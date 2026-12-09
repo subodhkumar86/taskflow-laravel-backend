@@ -20,7 +20,7 @@ class TaskService
         $this->overdueService->syncOverdueIfStale();
 
         $query = Task::query()
-            ->with(['project', 'assignee', 'creator', 'closer']);
+            ->with(['project:id,name', 'assignee:id,name,email,role', 'closer:id,name,email,role']);
 
         if (! empty($filters['project_id'])) {
             $query->where('project_id', $filters['project_id']);
@@ -49,7 +49,7 @@ class TaskService
         $this->overdueService->syncOverdueIfStale();
 
         $query = Task::query()
-            ->with(['project', 'assignee', 'creator', 'closer'])
+            ->with(['project:id,name', 'assignee:id,name,email,role', 'closer:id,name,email,role'])
             ->where('assigned_to', $user->id);
 
         if (! empty($filters['status'])) {
