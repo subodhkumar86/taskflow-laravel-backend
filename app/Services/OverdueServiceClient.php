@@ -78,6 +78,14 @@ class OverdueServiceClient
                 return $response->json('data');
             }
 
+            if ($response->status() >= 500) {
+                Log::warning('Django overdue service returned 5xx during status update; falling back locally.', [
+                    'status' => $response->status(),
+                ]);
+
+                return null;
+            }
+
             $message = $response->json('message') ?? 'Status update rejected by overdue service.';
             throw new HttpException($response->status(), $message);
         } catch (ConnectionException $e) {
@@ -106,6 +114,14 @@ class OverdueServiceClient
 
             if ($response->successful()) {
                 return $response->json('data');
+            }
+
+            if ($response->status() >= 500) {
+                Log::warning('Django overdue service returned 5xx during close; falling back locally.', [
+                    'status' => $response->status(),
+                ]);
+
+                return null;
             }
 
             $message = $response->json('message') ?? 'Failed to close overdue task.';
