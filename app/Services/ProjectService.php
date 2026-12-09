@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class ProjectService
 {
@@ -17,12 +18,14 @@ class ProjectService
     {
         $this->overdueService->syncOverdueTasks();
 
+        $taskScope = fn ($q) => $user->isAdmin() ? $q : $q->where('assigned_to', $user->id);
+
         $query = Project::query()
             ->with(['creator'])
             ->withCount([
-                'tasks',
-                'tasks as overdue_tasks_count' => fn ($q) => $q->where('status', Task::STATUS_OVERDUE),
-                'tasks as done_tasks_count' => fn ($q) => $q->where('status', Task::STATUS_DONE),
+                'tasks' => $taskScope,
+                'tasks as overdue_tasks_count' => fn ($q) => $taskScope($q)->where('status', Task::STATUS_OVERDUE),
+                'tasks as done_tasks_count' => fn ($q) => $taskScope($q)->where('status', Task::STATUS_DONE),
             ])
             ->latest();
 
@@ -37,6 +40,15 @@ class ProjectService
     {
         $this->overdueService->syncOverdueTasks();
 
+        if (! $user->isAdmin()) {
+            $hasAssigned = $project->tasks()->where('assigned_to', $user->id)->exists();
+            if (! $hasAssigned) {
+                throw new AccessDeniedHttpException('You do not have access to this project.');
+            }
+        }
+
+        $taskScope = fn ($q) => $user->isAdmin() ? $q : $q->where('assigned_to', $user->id);
+
         $project->load([
             'creator',
             'tasks' => function ($query) use ($user) {
@@ -49,9 +61,9 @@ class ProjectService
                     ->orderBy('due_date');
             },
         ])->loadCount([
-            'tasks',
-            'tasks as overdue_tasks_count' => fn ($q) => $q->where('status', Task::STATUS_OVERDUE),
-            'tasks as done_tasks_count' => fn ($q) => $q->where('status', Task::STATUS_DONE),
+            'tasks' => $taskScope,
+            'tasks as overdue_tasks_count' => fn ($q) => $taskScope($q)->where('status', Task::STATUS_OVERDUE),
+            'tasks as done_tasks_count' => fn ($q) => $taskScope($q)->where('status', Task::STATUS_DONE),
         ]);
 
         return $project;
@@ -65,7 +77,11 @@ class ProjectService
             'created_by' => $creator->id,
         ]);
 
-        return $project->load('creator')->loadCount('tasks');
+        return $project->load('creator')->loadCount([
+            'tasks',
+            'tasks as overdue_tasks_count' => fn ($q) => $q->where('status', Task::STATUS_OVERDUE),
+            'tasks as done_tasks_count' => fn ($q) => $q->where('status', Task::STATUS_DONE),
+        ]);
     }
 
     public function updateProject(Project $project, array $data): Project

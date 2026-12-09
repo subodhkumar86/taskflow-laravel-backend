@@ -38,7 +38,10 @@ class TaskService
             $query->where('assigned_to', $filters['assigned_to']);
         }
 
-        return $query->orderBy('due_date')->get();
+        return $query
+            ->orderByRaw("CASE status WHEN 'OVERDUE' THEN 1 WHEN 'IN_PROGRESS' THEN 2 WHEN 'TODO' THEN 3 WHEN 'DONE' THEN 4 WHEN 'CLOSED' THEN 5 ELSE 6 END")
+            ->orderBy('due_date')
+            ->get();
     }
 
     public function listUserTasks(User $user, array $filters = []): Collection
@@ -61,7 +64,10 @@ class TaskService
             $query->where('project_id', $filters['project_id']);
         }
 
-        return $query->orderBy('due_date')->get();
+        return $query
+            ->orderByRaw("CASE status WHEN 'OVERDUE' THEN 1 WHEN 'IN_PROGRESS' THEN 2 WHEN 'TODO' THEN 3 WHEN 'DONE' THEN 4 WHEN 'CLOSED' THEN 5 ELSE 6 END")
+            ->orderBy('due_date')
+            ->get();
     }
 
     public function getTask(Task $task, User $user): Task
@@ -81,7 +87,6 @@ class TaskService
         $dueDate = Carbon::parse($data['due_date']);
         $status = $data['status'] ?? Task::STATUS_TODO;
 
-        // Automatically mark past-due non-DONE tasks as OVERDUE immediately upon creation
         if ($dueDate->isPast() && $status !== Task::STATUS_DONE) {
             $status = Task::STATUS_OVERDUE;
         }
@@ -105,6 +110,10 @@ class TaskService
         $this->overdueService->syncOverdueTasks();
         $task->refresh();
 
+        if ($task->status === Task::STATUS_CLOSED) {
+            throw new HttpException(422, 'Closed tasks cannot be edited.');
+        }
+
         if (isset($data['status']) && $data['status'] !== $task->status) {
             $this->assertValidStatusTransition($task, $data['status'], $actor);
         }
@@ -123,6 +132,17 @@ class TaskService
             $updatePayload['due_date'] = Carbon::parse($updatePayload['due_date']);
         }
 
+        $effectiveStatus = $updatePayload['status'] ?? $task->status;
+        $effectiveDue = $updatePayload['due_date'] ?? $task->due_date;
+
+        if (
+            $effectiveDue instanceof Carbon
+            && $effectiveDue->isPast()
+            && ! in_array($effectiveStatus, [Task::STATUS_DONE, Task::STATUS_CLOSED], true)
+        ) {
+            $updatePayload['status'] = Task::STATUS_OVERDUE;
+        }
+
         if (($updatePayload['status'] ?? null) === Task::STATUS_CLOSED) {
             $updatePayload['closed_at'] = now();
             $updatePayload['closed_by'] = $actor->id;
@@ -139,14 +159,12 @@ class TaskService
             throw new AccessDeniedHttpException('You can only update the status of tasks assigned to you.');
         }
 
-        // Delegate to Django Overdue Service first if configured
         $delegated = $this->overdueService->updateTaskStatus($task, $newStatus, $actor);
 
         if ($delegated !== null) {
             return $task->fresh(['project', 'assignee', 'creator', 'closer']);
         }
 
-        // Local enforcement (used in standalone/unit test mode or fallback)
         $this->overdueService->syncOverdueLocally();
         $task->refresh();
 
@@ -179,7 +197,7 @@ class TaskService
         $task->refresh();
 
         if ($task->status !== Task::STATUS_OVERDUE) {
-            throw new HttpException(422, "Only OVERDUE tasks can be closed via this endpoint. Current status: {$task->status}.");
+            throw new HttpException(422, "Only overdue tasks can be closed. Current status: {$task->status}.");
         }
 
         $task->update([
@@ -204,7 +222,7 @@ class TaskService
 
         if ($task->status === Task::STATUS_OVERDUE) {
             if ($newStatus === Task::STATUS_IN_PROGRESS) {
-                throw new HttpException(422, 'Overdue tasks cannot return to IN_PROGRESS (WIP).');
+                throw new HttpException(422, 'Overdue tasks cannot return to IN_PROGRESS.');
             }
 
             if ($newStatus === Task::STATUS_CLOSED && ! $actor->isAdmin()) {

@@ -14,51 +14,59 @@ class DatabaseSeeder extends Seeder
         $admin = User::updateOrCreate(
             ['email' => 'admin@taskflow.local'],
             [
-                'name' => 'Alex Morgan (Admin)',
+                'name' => 'Subodh Kumar',
                 'password' => 'Admin@1234',
                 'role' => User::ROLE_ADMIN,
             ]
         );
 
-        $john = User::updateOrCreate(
+        $rahul = User::updateOrCreate(
             ['email' => 'user@taskflow.local'],
             [
-                'name' => 'John Carter',
+                'name' => 'Rahul Verma',
                 'password' => 'User@1234',
                 'role' => User::ROLE_USER,
             ]
         );
 
-        $jane = User::updateOrCreate(
-            ['email' => 'jane@taskflow.local'],
+        $priya = User::updateOrCreate(
+            ['email' => 'priya@taskflow.local'],
             [
-                'name' => 'Jane Lin',
+                'name' => 'Priya Sharma',
                 'password' => 'User@1234',
                 'role' => User::ROLE_USER,
             ]
         );
 
-        $projectAlpha = Project::updateOrCreate(
+        $portal = Project::updateOrCreate(
             ['name' => 'Customer Portal Redesign'],
             [
-                'description' => 'Modernize the customer self-service portal with new onboarding flows and analytics dashboard.',
+                'description' => 'Revamp onboarding screens, account settings, and order tracking views for web customers.',
                 'created_by' => $admin->id,
             ]
         );
 
-        $projectBeta = Project::updateOrCreate(
-            ['name' => 'Billing API Migration'],
+        $billing = Project::updateOrCreate(
+            ['name' => 'Billing & Invoicing API'],
             [
-                'description' => 'Migrate legacy invoicing endpoints to Laravel 11 with automated overdue notifications.',
+                'description' => 'Move monthly invoice generation and payment webhooks to the new API gateway.',
+                'created_by' => $admin->id,
+            ]
+        );
+
+        $ops = Project::updateOrCreate(
+            ['name' => 'Internal Support Desk'],
+            [
+                'description' => 'Ticket triage workflow, SLA escalation alerts, and agent assignment dashboard.',
                 'created_by' => $admin->id,
             ]
         );
 
         Task::updateOrCreate(
-            ['project_id' => $projectAlpha->id, 'title' => 'Implement Sanctum Authentication'],
+            ['project_id' => $portal->id, 'title' => 'Set up token authentication & role guards'],
             [
-                'description' => 'Set up token-based authentication with login, register, and RBAC middleware.',
-                'assigned_to' => $john->id,
+                'description' => 'Configure Sanctum tokens, login/register endpoints, and admin route middleware.',
+                'assigned_to' => $rahul->id,
                 'created_by' => $admin->id,
                 'status' => Task::STATUS_DONE,
                 'priority' => Task::PRIORITY_HIGH,
@@ -67,10 +75,10 @@ class DatabaseSeeder extends Seeder
         );
 
         Task::updateOrCreate(
-            ['project_id' => $projectAlpha->id, 'title' => 'Build Responsive Project Dashboard'],
+            ['project_id' => $portal->id, 'title' => 'Build project overview and task filters'],
             [
-                'description' => 'Create React dashboard displaying project cards, task counters, and quick filters.',
-                'assigned_to' => $john->id,
+                'description' => 'Add search, status tabs, and priority filtering on the project workspace screen.',
+                'assigned_to' => $rahul->id,
                 'created_by' => $admin->id,
                 'status' => Task::STATUS_IN_PROGRESS,
                 'priority' => Task::PRIORITY_HIGH,
@@ -79,10 +87,10 @@ class DatabaseSeeder extends Seeder
         );
 
         Task::updateOrCreate(
-            ['project_id' => $projectAlpha->id, 'title' => 'Audit Legacy Session Cookies'],
+            ['project_id' => $portal->id, 'title' => 'Clean up legacy session cookie handlers'],
             [
-                'description' => 'Past-due task demonstrating automatic OVERDUE detection by the Django service.',
-                'assigned_to' => $john->id,
+                'description' => 'Remove old cookie fallback paths after migrating clients to bearer tokens.',
+                'assigned_to' => $rahul->id,
                 'created_by' => $admin->id,
                 'status' => Task::STATUS_IN_PROGRESS,
                 'priority' => Task::PRIORITY_MEDIUM,
@@ -91,26 +99,38 @@ class DatabaseSeeder extends Seeder
         );
 
         Task::updateOrCreate(
-            ['project_id' => $projectBeta->id, 'title' => 'Design MySQL Schema & Indexes'],
+            ['project_id' => $billing->id, 'title' => 'Add composite DB indexes on invoice queries'],
             [
-                'description' => 'Add composite indexes for (status, due_date) to optimize Django overdue scans.',
-                'assigned_to' => $jane->id,
+                'description' => 'Index (status, due_date) and (assigned_to, status) to keep list endpoints fast.',
+                'assigned_to' => $priya->id,
                 'created_by' => $admin->id,
                 'status' => Task::STATUS_TODO,
                 'priority' => Task::PRIORITY_MEDIUM,
-                'due_date' => now()->addDays(6),
+                'due_date' => now()->addDays(5),
             ]
         );
 
         Task::updateOrCreate(
-            ['project_id' => $projectBeta->id, 'title' => 'Finalize Webhook Retry Policy'],
+            ['project_id' => $billing->id, 'title' => 'Fix payment webhook retry timeout'],
             [
-                'description' => 'Past-due task already flagged OVERDUE for testing Admin-only closure.',
-                'assigned_to' => $jane->id,
+                'description' => 'Handle gateway timeouts with exponential backoff and dead-letter logging.',
+                'assigned_to' => $priya->id,
                 'created_by' => $admin->id,
                 'status' => Task::STATUS_OVERDUE,
                 'priority' => Task::PRIORITY_HIGH,
-                'due_date' => now()->subDays(5),
+                'due_date' => now()->subDays(4),
+            ]
+        );
+
+        Task::updateOrCreate(
+            ['project_id' => $ops->id, 'title' => 'Export weekly SLA breach report'],
+            [
+                'description' => 'Generate CSV summary of overdue tickets per team every Monday morning.',
+                'assigned_to' => $rahul->id,
+                'created_by' => $admin->id,
+                'status' => Task::STATUS_TODO,
+                'priority' => Task::PRIORITY_LOW,
+                'due_date' => now()->addDays(7),
             ]
         );
     }

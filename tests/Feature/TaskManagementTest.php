@@ -22,7 +22,7 @@ class TaskManagementTest extends TestCase
         ]);
     }
 
-    public function test_user_can_register_and_login(): void
+    public function test_user_can_register_login_and_logout(): void
     {
         $registerResponse = $this->postJson('/api/auth/register', [
             'name' => 'New Tester',
@@ -44,6 +44,12 @@ class TaskManagementTest extends TestCase
         $loginResponse->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonStructure(['data' => ['user', 'token']]);
+
+        $token = $loginResponse->json('data.token');
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/auth/logout')
+            ->assertOk();
     }
 
     public function test_only_admin_can_create_projects_and_tasks(): void
@@ -64,6 +70,11 @@ class TaskManagementTest extends TestCase
         $projectResponse->assertCreated()->assertJsonPath('data.name', 'Alpha Launch');
         $projectId = $projectResponse->json('data.id');
 
+        // User with no assigned tasks in project should not access project details
+        $this->actingAs($user, 'sanctum')
+            ->getJson("/api/projects/{$projectId}")
+            ->assertForbidden();
+
         $taskResponse = $this->actingAs($admin, 'sanctum')
             ->postJson('/api/tasks', [
                 'project_id' => $projectId,
@@ -77,6 +88,12 @@ class TaskManagementTest extends TestCase
         $taskResponse->assertCreated()
             ->assertJsonPath('data.status', Task::STATUS_TODO)
             ->assertJsonPath('data.assigned_to', $user->id);
+
+        // Once assigned, user sees the project with scoped counts
+        $this->actingAs($user, 'sanctum')
+            ->getJson("/api/projects/{$projectId}")
+            ->assertOk()
+            ->assertJsonPath('data.tasks_count', 1);
     }
 
     public function test_overdue_rules_enforced_for_transitions_and_admin_closure(): void
@@ -101,27 +118,51 @@ class TaskManagementTest extends TestCase
             'due_date' => now()->subDays(2),
         ]);
 
-        // Listing tasks triggers automatic overdue sync
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/tasks/my')
             ->assertOk()
             ->assertJsonPath('data.0.status', Task::STATUS_OVERDUE);
 
-        // Overdue task cannot return to IN_PROGRESS
         $this->actingAs($user, 'sanctum')
             ->patchJson("/api/tasks/{$task->id}/status", ['status' => Task::STATUS_IN_PROGRESS])
             ->assertStatus(422);
 
-        // Regular user cannot close overdue task
         $this->actingAs($user, 'sanctum')
             ->postJson("/api/tasks/{$task->id}/close-overdue")
             ->assertForbidden();
 
-        // Admin CAN close overdue task
         $this->actingAs($admin, 'sanctum')
             ->postJson("/api/tasks/{$task->id}/close-overdue")
             ->assertOk()
             ->assertJsonPath('data.status', Task::STATUS_CLOSED)
             ->assertJsonPath('data.closed_by', $admin->id);
+    }
+
+    public function test_updating_due_date_to_past_marks_task_overdue(): void
+    {
+        $admin = $this->createUser(User::ROLE_ADMIN);
+        $user = $this->createUser(User::ROLE_USER);
+
+        $project = Project::create([
+            'name' => 'Schedule Test',
+            'created_by' => $admin->id,
+        ]);
+
+        $task = Task::create([
+            'project_id' => $project->id,
+            'assigned_to' => $user->id,
+            'created_by' => $admin->id,
+            'title' => 'Upcoming Task',
+            'status' => Task::STATUS_TODO,
+            'priority' => Task::PRIORITY_LOW,
+            'due_date' => now()->addDays(4),
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/tasks/{$task->id}", [
+                'due_date' => now()->subDay()->toIso8601String(),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', Task::STATUS_OVERDUE);
     }
 }
